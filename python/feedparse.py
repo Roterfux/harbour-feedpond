@@ -1085,22 +1085,40 @@ def _text_markup(text, size=400):
     return "".join("<p>%s</p>" % html.escape(p, quote=False) for p in parts if p)
 
 
+# File names of the logo a site names where an article has no preview picture (orf.at)
+_STAND_IN = re.compile(r"fallback|placeholder|default[-_.]|[-_/]logo[-_.]", re.I)
+
+
+def _page_image(root, base_url):
+    """The picture a page names for link previews, or ""; not the site's logo."""
+    for node in _walk(root):
+        a = node.attrs
+        if node.tag == "meta" and (a.get("property") or a.get("name") or "").lower() in (
+                "og:image", "twitter:image"):
+            url = _web(urljoin(base_url, a.get("content", "").strip()))
+            if url and not _STAND_IN.search(url.rsplit("/", 1)[-1]):
+                return url
+    return ""
+
+
+def page_image(data, base_url=""):
+    """The preview picture of a web page (or its start), else the first in its article."""
+    return (_page_image(_parse_page(_decode(data)), base_url)
+            or first_image(extract_article(data, base_url)["markup"], base_url))
+
+
 def extract_article(data, base_url="", title=""):
     """The article in a web page: {"markup": its HTML (for clean_html), "length": how much
     text it has}. The page's main picture leads the text when the text has none."""
     text = _decode(data)
     root = _parse_page(text)
-    lead, page_title, structured = "", "", ""
+    lead, page_title, structured = _page_image(root, base_url), "", ""
     for node in _walk(root):
         a = node.attrs
         if node.tag == "script" and "ld+json" in a.get("type", "").lower():
             body = _structured_body("".join(k for k in node.kids if isinstance(k, str)))
             if len(body) > len(structured):
                 structured = body
-        elif node.tag == "meta" and not lead:
-            if (a.get("property") or a.get("name") or "").lower() in ("og:image",
-                                                                       "twitter:image"):
-                lead = _web(urljoin(base_url, a.get("content", "").strip()))
         elif node.tag == "title" and not page_title:
             page_title = _inner(node)
     wanted = _SPACE.sub(" ", title or "").strip().lower()

@@ -46,6 +46,7 @@ ICONS = True                 # look for the feeds' icons (tests switch it off)
 ICON_RETRY = 7 * 86400       # seconds until a feed without an icon is tried again
 ICON_BYTES = 512 * 1024
 PAGE_BYTES = 3 * 1024 * 1024
+HEAD_BYTES = 256 * 1024      # the start of a page, where it names its preview picture
 
 # Offline: sites send pictures at full size. Every picture is saved; the big ones are then
 # shrunk to the screen's width by the app (Qt can, Python here cannot) - see shrunk()
@@ -59,6 +60,7 @@ cache_dir = ""
 offline_auto = False         # after each update, save the unread articles for offline reading
 icon_problem = ""            # why the last icon download failed (shown on the About page)
 _icon_job = threading.Lock()
+_picture_job = threading.Lock()
 
 
 class Offline(FeedError):
@@ -89,9 +91,10 @@ def normalise_url(text):
     return url
 
 
-def fetch(url, etag="", modified="", max_bytes=MAX_BYTES, page=False):
+def fetch(url, etag="", modified="", max_bytes=MAX_BYTES, page=False, part=False):
     """(data, final url, etag, last-modified); data is None when nothing changed.
-    page = a web page for reading, asked for the way a browser does."""
+    page = a web page for reading, asked for the way a browser does.
+    part = the first max_bytes are enough, instead of refusing a bigger file."""
     headers = {"User-Agent": PAGE_AGENT if page else USER_AGENT,
                "Accept": PAGE_ACCEPT if page else ACCEPT, "Accept-Encoding": "gzip"}
     if etag:
@@ -104,7 +107,7 @@ def fetch(url, etag="", modified="", max_bytes=MAX_BYTES, page=False):
             data = reply.read(max_bytes + 1)
             if reply.headers.get("Content-Encoding", "").lower() == "gzip":
                 data = zlib.decompressobj(31).decompress(data, max_bytes + 1)
-            if len(data) > max_bytes:
+            if len(data) > max_bytes and not part:
                 raise FeedError("The file is too large")
             return (data, reply.geturl(), reply.headers.get("ETag", ""),
                     reply.headers.get("Last-Modified", ""))
@@ -329,6 +332,58 @@ def find_icons(again=False):
 
     threading.Thread(target=work, daemon=True).start()
     return len(todo)
+
+
+def _want_picture(item):
+    """Ask an article's web page for its preview picture; the lists hear of a find."""
+    url = ""
+    try:
+        data, final, _, _ = fetch(item["link"], max_bytes=HEAD_BYTES, page=True, part=True)
+        url = feedparse.page_image(data, final)
+    except Offline:
+        return                                    # not asked yet: again at the next chance
+    except Exception:                             # a preview is never worth an error message
+        pass
+    store.set_image(item["id"], url)
+    if url:
+        send("picture", item["id"], url)
+
+
+def find_pictures():
+    """Quietly, in the background: preview pictures for the articles whose feed names none
+    (ORF, Hacker News), from their web pages. Each page is asked once."""
+    if not _picture_job.acquire(False):
+        return False
+
+    def some(todo):
+        while True:
+            try:
+                item = todo.pop()                 # newest first
+            except IndexError:
+                return
+            _want_picture(item)
+
+    def work():
+        tried = set()
+        try:
+            while True:                           # again for articles that came meanwhile
+                todo = [i for i in store.without_picture() if i["id"] not in tried
+                        and not feedparse.video_link(i["link"])]
+                if not todo:
+                    return
+                tried.update(i["id"] for i in todo)
+                # Daemon threads, not a pool: closing the app must not wait for the rest
+                crew = [threading.Thread(target=some, args=(todo,), daemon=True)
+                        for _ in range(WORKERS)]
+                for thread in crew:
+                    thread.start()
+                for thread in crew:
+                    thread.join()
+        finally:
+            _picture_job.release()
+
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 def icon_status():

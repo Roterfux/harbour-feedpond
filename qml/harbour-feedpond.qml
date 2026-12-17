@@ -124,6 +124,15 @@ ApplicationWindow {
     // The engine reads this one itself after its updates
     onOfflineChanged: if (ready) call("set_offline", [offline])
 
+    // A preview picture was found on an article's web page: the lists put it in its row
+    signal pictureFound(int itemId, string url)
+    function findPictures() {
+        if (ready && !busy && listImages) call("find_pictures")
+    }
+    onReadyChanged: findPictures()
+    onBusyChanged: findPictures()              // after an update
+    onListImagesChanged: findPictures()
+
     Loader {
         id: speakerLoader
         source: "pages/ReadAloud.qml"
@@ -150,7 +159,8 @@ ApplicationWindow {
             })
             setHandler("notice", function (text) { appWindow.notice = text })
             setHandler("icons", function (found) { appWindow.iconRuns += 1 })
-            setHandler("shrink", function (path, kind) { shrinker.add(path, kind) })
+            setHandler("picture", function (itemId, url) { appWindow.pictureFound(itemId, url) })
+            setHandler("shrink",function (path, kind) { shrinker.add(path, kind) })
             setHandler("full", function (itemId, result) {
                 appWindow.fullArticle(itemId, result)
             })

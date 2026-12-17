@@ -844,6 +844,43 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(backend.local_picture(self.base + "/pics/one.jpg"),
                          self.base + "/pics/one.jpg")
 
+    def test_stand_in_logo_is_no_preview(self):
+        page = (b'<meta property="og:image" content="/i/og-fallback-news.png">'
+                b'<article>' + b"<p>Some words, and then some more of them.</p>" * 10 +
+                b'<img src="/real.jpg" width="600" height="400"></article>')
+        self.assertEqual(feedparse.page_image(page, "http://e.org/a"), "http://e.org/real.jpg")
+
+    def test_preview_pictures_from_pages(self):
+        for path, body in (("/pre", ARTICLE + b" " * backend.HEAD_BYTES), ("/plain", b"<p>x</p>")):
+            _Site.pages[path] = body
+            self.addCleanup(_Site.pages.pop, path)
+        fid, _ = backend.store.add_feed("http://example.org/f.xml")
+        links = {"a": self.base + "/pre", "b": self.base + "/plain", "c": self.base + "/pre",
+                 "v": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                 "off": "http://127.0.0.1:1/"}                   # nobody answers there
+        backend.store.save_result(fid, {"items": [
+            {"guid": g, "title": g, "link": link, "image": "http://e.org/own.jpg" if g == "c" else ""}
+            for g, link in links.items()]})
+
+        def run():
+            self.assertTrue(backend.find_pictures())
+            deadline = time.time() + 20
+            while backend._picture_job.locked() and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertFalse(backend._picture_job.locked())
+        run()
+        images = {r["title"]: r["image"] for r in backend.store.items(fid)}
+        self.assertEqual(images, {"a": self.base + "/lead.jpg", "b": "", "v": "", "off": "",
+                                  "c": "http://e.org/own.jpg"})
+        self.assertEqual([e[2] for e in backend.events if e[0] == "picture"],
+                         [self.base + "/lead.jpg"])
+        # Each page is asked once; only the unreachable one is left for the next time
+        self.assertEqual(sorted(_Site.hits), ["/plain", "/pre"])
+        run()
+        self.assertEqual(len(_Site.hits), 2)
+        self.assertEqual([i["link"] for i in backend.store.without_picture()
+                          if "youtube" not in i["link"]], [links["off"]])
+
     def test_missing_opml_file(self):
         backend.import_opml(os.path.join(self.tmp.name, "nope.opml"))
         self.assertIn("Cannot read the file", self.wait()[0])

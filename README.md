@@ -31,7 +31,7 @@ In WSL (`FedoraLinux-44`), from this folder:
 
 ```sh
 python3 -B -m unittest discover -s tests
-sh tools/build-rpm.sh        # -> RPMS/noarch/harbour-feedpond-*.noarch.rpm
+sh tools/build-rpm.sh        # -> RPMS/aarch64/harbour-feedpond-*.aarch64.rpm
 ```
 
 ## Not there yet

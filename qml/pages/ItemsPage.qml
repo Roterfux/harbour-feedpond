@@ -140,6 +140,14 @@ Page {
         onRevisionChanged: if (!app.busy) page.reload()
         onUnreadOnlyChanged: page.reload()
         onReadyChanged: page.reload()
+        onPictureFound: {
+            for (var i = 0; i < itemModel.count; ++i) {
+                if (itemModel.get(i).iid === itemId) {
+                    itemModel.setProperty(i, "image", url)
+                    break
+                }
+            }
+        }
     }
 
     ListModel { id: itemModel }

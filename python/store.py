@@ -56,7 +56,8 @@ class Store:
         self._column("feeds", "icon", "TEXT NOT NULL DEFAULT ''")        # cached file path
         self._column("feeds", "icon_checked", "INTEGER NOT NULL DEFAULT 0")
         self._column("items", "image", "TEXT NOT NULL DEFAULT ''")       # picture address
-        self._column("items", "full", "TEXT NOT NULL DEFAULT ''")        # from the web page
+        self._column("items", "image_checked", "INTEGER NOT NULL DEFAULT 0")   # page asked for one
+        self._column("items", "full","TEXT NOT NULL DEFAULT ''")        # from the web page
         self._column("items", "video", "TEXT NOT NULL DEFAULT ''")       # enclosed video file
         self.db.commit()
 
@@ -226,6 +227,17 @@ class Store:
     def unread_articles(self):
         """The unread articles with everything offline reading needs, newest first."""
         return self._rows("SELECT * FROM items WHERE read = 0 ORDER BY published DESC, id DESC")
+
+    def without_picture(self):
+        """Articles whose web page has not been asked for a picture yet, newest last."""
+        return self._rows("SELECT id, link FROM items WHERE image = '' AND image_checked = 0"
+                          " AND link != '' ORDER BY published, id")
+
+    def set_image(self, item_id, url):
+        """Remember the picture the article's page names ("" = it names none)."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE items SET image = ?, image_checked = 1"
+                            " WHERE id = ? AND image = ''", (url, item_id))
 
     def forget_full(self):
         with self.lock, self.db:

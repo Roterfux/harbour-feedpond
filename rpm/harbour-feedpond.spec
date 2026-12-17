@@ -1,9 +1,10 @@
+# Only Python and QML, but packaged for the phone's architecture
+%global debug_package %{nil}
 Name:       harbour-feedpond
 Summary:    RSS and Atom feed reader
-Version:    0.10.0
-Release:    3
+Version:    0.11.0
+Release:    1
 License:    GPLv3+
-BuildArch:  noarch
 Source0:    %{name}-%{version}.tar.bz2
 
 # UI
@@ -56,6 +57,11 @@ done
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Thu Dec 17 2026 Feedpond contributors - 0.11.0-1
+- Preview pictures in the article lists also for feeds that name none (ORF, Hacker News):
+  taken from the article's web page, in the background after each update
+- Package for aarch64 instead of noarch
+
 * Mon Nov 23 2026 Feedpond contributors - 0.10.0-3
 - Article text a little bigger (halfway between the small and the medium font size)
 
