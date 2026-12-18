@@ -95,6 +95,11 @@ Page {
                 onClicked: pageStack.push(opmlPicker)
             }
             MenuItem {
+                text: qsTr("Pick news sites")
+                enabled: app.ready && !app.busy
+                onClicked: pageStack.push(Qt.resolvedUrl("NewsPickerDialog.qml"), { app: app })
+            }
+            MenuItem {
                 text: qsTr("Add feed")
                 enabled: app.ready && !app.busy
                 onClicked: pageStack.push(Qt.resolvedUrl("AddFeedDialog.qml"), { app: app })
@@ -230,7 +235,7 @@ Page {
         ViewPlaceholder {
             enabled: app.ready && !app.busy && feedModel.count === 0
             text: qsTr("No feeds yet")
-            hintText: qsTr("Pull down to add a feed or to import an OPML file")
+            hintText: qsTr("Pull down to pick news sites, add a feed or import an OPML file")
         }
 
         VerticalScrollDecorator {}

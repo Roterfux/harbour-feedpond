@@ -147,6 +147,17 @@ class Store:
                             [(feed_id, row["guid"]) for row in old])
         self.db.executemany("DELETE FROM items WHERE id = ?", [(row["id"],) for row in old])
 
+    def drop_read(self, before):
+        """Delete read articles published before the time `before`; returns how many.
+        Like pruned ones they are remembered, so their feed does not bring them back."""
+        with self.lock, self.db:
+            old = self.db.execute("SELECT id, feed_id, guid FROM items"
+                                  " WHERE read = 1 AND published < ?", (int(before),)).fetchall()
+            self.db.executemany("INSERT OR IGNORE INTO gone (feed_id, guid) VALUES (?, ?)",
+                                [(row["feed_id"], row["guid"]) for row in old])
+            self.db.executemany("DELETE FROM items WHERE id = ?", [(row["id"],) for row in old])
+            return len(old)
+
     def save_result(self, feed_id, parsed, etag="", modified="", now=None):
         """Store a parsed feed and keep its newest articles; returns how many are new."""
         now = int(now or time.time())

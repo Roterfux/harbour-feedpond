@@ -533,7 +533,7 @@ def download_offline():
     return _start(lambda: _offline(store.unread_articles()))
 
 
-def _add_outlines(outlines):
+def _add_outlines(outlines, verb="imported"):
     fresh = []
     for entry in outlines:
         feed_id, created = store.add_feed(entry["url"], entry.get("title", ""),
@@ -543,8 +543,8 @@ def _add_outlines(outlines):
     known = len(outlines) - len(fresh)
     if not outlines:
         raise FeedError("The OPML file lists no feeds")
-    send("notice", "%d feeds imported%s" % (
-        len(fresh), ", %d were already there" % known if known else ""))
+    send("notice", "%d feeds %s%s" % (
+        len(fresh), verb, ", %d were already there" % known if known else ""))
     send("changed", store.unread_total())
     _refresh(fresh)
 
@@ -799,6 +799,94 @@ def subscribe(url):
 
 def import_opml(path):
     return _start(_import_file, str(path))
+
+
+# News sites to pick from: (group, which is also the folder, name, feed address).
+# All checked live on 2026-12-18: they answer, list current articles, most with pictures.
+CATALOG = [
+    ("Österreich", "ORF news", "https://rss.orf.at/news.xml"),
+    ("Österreich", "derStandard", "https://www.derstandard.at/rss"),
+    ("Österreich", "derStandard Inland", "https://www.derstandard.at/rss/inland"),
+    ("Österreich", "derStandard International", "https://www.derstandard.at/rss/international"),
+    ("Österreich", "Kurier", "https://kurier.at/xml/rss"),
+    ("Österreich", "profil", "https://www.profil.at/xml/rss"),
+    ("Österreich", "ORF Sport", "https://rss.orf.at/sport.xml"),
+    ("Österreich", "derStandard Sport", "https://www.derstandard.at/rss/sport"),
+    ("Österreich", "help.ORF.at (Konsument)", "https://rss.orf.at/help.xml"),
+    ("Bundesländer", "Wien (ORF)", "https://rss.orf.at/wien.xml"),
+    ("Bundesländer", "Niederösterreich (ORF)", "https://rss.orf.at/noe.xml"),
+    ("Bundesländer", "Oberösterreich (ORF)", "https://rss.orf.at/ooe.xml"),
+    ("Bundesländer", "Salzburg (ORF)", "https://rss.orf.at/salzburg.xml"),
+    ("Bundesländer", "Tirol (ORF)", "https://rss.orf.at/tirol.xml"),
+    ("Bundesländer", "Vorarlberg (ORF)", "https://rss.orf.at/vorarlberg.xml"),
+    ("Bundesländer", "Kärnten (ORF)", "https://rss.orf.at/kaernten.xml"),
+    ("Bundesländer", "Steiermark (ORF)", "https://rss.orf.at/steiermark.xml"),
+    ("Bundesländer", "Burgenland (ORF)", "https://rss.orf.at/burgenland.xml"),
+    ("Deutschland & Schweiz", "tagesschau", "https://www.tagesschau.de/index~rss2.xml"),
+    ("Deutschland & Schweiz", "DER SPIEGEL", "https://www.spiegel.de/schlagzeilen/index.rss"),
+    ("Deutschland & Schweiz", "ZEIT", "https://newsfeed.zeit.de/index"),
+    ("Deutschland & Schweiz", "FAZ", "https://www.faz.net/rss/aktuell/"),
+    ("Deutschland & Schweiz", "Süddeutsche", "https://rss.sueddeutsche.de/rss/Topthemen"),
+    ("Deutschland & Schweiz", "taz", "https://taz.de/!p4608;rss/"),
+    ("Deutschland & Schweiz", "Deutsche Welle", "https://rss.dw.com/rdf/rss-de-all"),
+    ("Deutschland & Schweiz", "NZZ", "https://www.nzz.ch/recent.rss"),
+    ("Deutschland & Schweiz", "SRF News", "https://www.srf.ch/news/bnf/rss/1646"),
+    ("Welt (English)", "BBC News", "https://feeds.bbci.co.uk/news/rss.xml"),
+    ("Welt (English)", "The Guardian World", "https://www.theguardian.com/world/rss"),
+    ("Welt (English)", "New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"),
+    ("Welt (English)", "NPR News", "https://www.npr.org/rss/rss.php?id=1001"),
+    ("Welt (English)", "Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
+    ("Welt (English)", "Euronews", "https://www.euronews.com/rss"),
+    ("Tech", "heise online", "https://www.heise.de/rss/heise-atom.xml"),
+    ("Tech", "Golem", "https://rss.golem.de/rss.php?feed=ATOM1.0"),
+    ("Tech", "ComputerBase", "https://www.computerbase.de/rss/news.xml"),
+    ("Tech", "WinFuture", "https://static.winfuture.de/feeds/WinFuture-News-rss2.0.xml"),
+    ("Tech", "futurezone", "https://futurezone.at/xml/rss"),
+    ("Tech", "derStandard Web", "https://www.derstandard.at/rss/web"),
+    ("Tech", "t3n", "https://t3n.de/rss.xml"),
+    ("Tech", "netzpolitik.org", "https://www.netzpolitik.org/feed/"),
+    ("Tech", "GameStar", "https://www.gamestar.de/news/rss/news.rss"),
+    ("Tech", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
+    ("Tech", "The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("Tech", "Hacker News", "https://hnrss.org/frontpage"),
+    ("Tech", "Sailfish OS Forum", "https://forum.sailfishos.org/latest.rss"),
+    ("Wissen", "science.ORF.at", "https://rss.orf.at/science.xml"),
+    ("Wissen", "derStandard Wissenschaft", "https://www.derstandard.at/rss/wissenschaft"),
+    ("Wissen", "Spektrum", "https://www.spektrum.de/alias/rss/spektrum-de-rss-feed/996406"),
+    ("Wissen", "scinexx", "https://www.scinexx.de/feed/"),
+    ("Wissen", "Quarks", "https://www.quarks.de/feed/"),
+    ("Wissen", "ScienceDaily", "https://www.sciencedaily.com/rss/all.xml"),
+    ("Wissen", "Nature", "https://www.nature.com/nature.rss"),
+]
+
+
+def catalog():
+    """The news sites to pick from; "added" when the feed is in the list already."""
+    have = {f["url"] for f in store.feeds()}
+    return [{"group": group, "title": title, "url": url, "added": url in have}
+            for group, title, url in CATALOG]
+
+
+def add_catalog(urls):
+    """Subscribe to the picked news sites (their group becomes the folder), as a job."""
+    chosen = set(urls)
+    outlines = [{"url": url, "title": title, "tag": group}
+                for group, title, url in CATALOG if url in chosen]
+    return _start(_add_outlines, outlines, "added")
+
+
+DAY = 86400
+
+
+def clean_up(days):
+    """Delete read articles older than `days` days (0: keep them); returns how many went."""
+    days = int(days)
+    if days <= 0:
+        return 0
+    gone = store.drop_read(time.time() - days * DAY)
+    if gone:
+        send("changed", store.unread_total())
+    return gone
 
 
 def refresh(feed_id=0):

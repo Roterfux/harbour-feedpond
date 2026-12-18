@@ -120,7 +120,16 @@ ApplicationWindow {
         property bool readAloud: true
         property bool justify: true
         property bool offline: false
+        property int keepReadDays: 3
     }
+    property alias keepReadDays: cfg.keepReadDays     // read articles go after this (0: kept)
+
+    // Read articles older than the setting are deleted at the start, after each update and
+    // when the setting changes
+    function cleanUp() {
+        if (ready && !busy) call("clean_up", [keepReadDays])
+    }
+    onKeepReadDaysChanged: cleanUp()
     // The engine reads this one itself after its updates
     onOfflineChanged: if (ready) call("set_offline", [offline])
 
@@ -129,8 +138,8 @@ ApplicationWindow {
     function findPictures() {
         if (ready && !busy && listImages) call("find_pictures")
     }
-    onReadyChanged: findPictures()
-    onBusyChanged: findPictures()              // after an update
+    onReadyChanged: { cleanUp(); findPictures() }
+    onBusyChanged: { cleanUp(); findPictures() }   // after an update
     onListImagesChanged: findPictures()
 
     Loader {

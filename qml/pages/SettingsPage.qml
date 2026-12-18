@@ -38,6 +38,23 @@ Page {
                 onClicked: page.app.unreadOnly = !page.app.unreadOnly
             }
 
+            ComboBox {
+                id: keepBox
+                readonly property var choices: [1, 3, 7, 30, 0]
+                label: qsTr("Delete read articles")
+                description: qsTr("Read articles older than this are deleted from the phone. "
+                                  + "Unread ones stay; each feed keeps at most 25.")
+                currentIndex: Math.max(0, choices.indexOf(page.app.keepReadDays))
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("after 1 day") }
+                    MenuItem { text: qsTr("after 3 days") }
+                    MenuItem { text: qsTr("after 7 days") }
+                    MenuItem { text: qsTr("after 30 days") }
+                    MenuItem { text: qsTr("never") }
+                }
+                onCurrentIndexChanged: page.app.keepReadDays = choices[currentIndex]
+            }
+
             TextSwitch {
                 text: qsTr("Justified text")
                 description: qsTr("Article text lines up on the left and the right edge.")

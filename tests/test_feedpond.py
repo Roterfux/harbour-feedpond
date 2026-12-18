@@ -521,6 +521,21 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(len(big.items(fid)), 10)
 
 
+    def test_old_read_articles_are_deleted(self):
+        fid, _ = self.store.add_feed("http://example.org/f.xml")
+        feed = {"items": [{"guid": "g%d" % n, "title": "T%d" % n, "published": 1000 * n}
+                          for n in (1, 2, 3)]}
+        self.store.save_result(fid, feed, now=10000)
+        rows = {r["title"]: r["id"] for r in self.store.items()}
+        self.store.set_read_many([rows["T1"], rows["T3"]])
+        # Only read ones from before the limit go; unread T2 is older but stays
+        self.assertEqual(self.store.drop_read(2500), 1)
+        self.assertEqual(sorted(r["title"] for r in self.store.items()), ["T2", "T3"])
+        # The feed still lists T1: it does not come back
+        self.assertEqual(self.store.save_result(fid, feed, now=10000), 0)
+        self.assertEqual(len(self.store.items()), 2)
+
+
 class _Site(http.server.BaseHTTPRequestHandler):
     pages = {"/feed.xml": RSS, "/atom.xml": ATOM, "/": PAGE, "/subs.opml": None,
              "/broken.xml": b"<rss><channel><item>", "/text": b"hello",
@@ -607,6 +622,23 @@ class BackendTests(unittest.TestCase):
                     return event
             self.assertLess(time.time(), deadline, "no %s event: %r" % (name, backend.events))
             time.sleep(0.02)
+
+    def test_news_sites_picker(self):
+        self.assertEqual(len({url for _, _, url in backend.CATALOG}), len(backend.CATALOG))
+        saved = backend.CATALOG
+        backend.CATALOG = [("Tech", "Pond", self.base + "/feed.xml"),
+                           ("Welt", "Atom", self.base + "/atom.xml")]
+        self.addCleanup(setattr, backend, "CATALOG", saved)
+        self.assertEqual([s["added"] for s in backend.catalog()], [False, False])
+        self.assertTrue(backend.add_catalog([self.base + "/atom.xml"]))
+        self.assertEqual(self.wait()[0], "1 feeds added")
+        self.assertEqual([s["added"] for s in backend.catalog()], [False, True])
+        feeds = backend.feeds()
+        self.assertEqual((feeds[0]["title"], feeds[0]["tag"]), ("Atom", "Welt"))
+        self.assertGreater(feeds[0]["unread"], 0)
+        # Cleaning up with "never" or nothing old and read changes nothing
+        self.assertEqual(backend.clean_up(0), 0)
+        self.assertEqual(backend.clean_up(3), 0)
 
     def test_subscribe_to_feed_address(self):
         self.assertTrue(backend.subscribe(self.base + "/feed.xml"))

@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 Name:       harbour-feedpond
 Summary:    RSS and Atom feed reader
-Version:    0.11.0
+Version:    0.12.0
 Release:    1
 License:    GPLv3+
 Source0:    %{name}-%{version}.tar.bz2
@@ -57,6 +57,11 @@ done
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Dec 18 2026 Feedpond contributors - 0.12.0-1
+- "Pick news sites" in the feeds page's pull-down menu: a ready list of about 50 news
+  feeds (Austria, regions, Germany and Switzerland, world, tech, science) to tick and add
+- Setting "Delete read articles" after 1, 3 (default), 7 or 30 days, or never
+
 * Thu Dec 17 2026 Feedpond contributors - 0.11.0-1
 - Preview pictures in the article lists also for feeds that name none (ORF, Hacker News):
   taken from the article's web page, in the background after each update
